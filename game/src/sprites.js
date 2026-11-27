@@ -105,11 +105,13 @@ export function drawTurkey(ctx, x, groundY, opts = {}) {
     ellipse(ctx, -40, 0, 8, 7, P.rust);
     ctx.restore();
   }
-  // Plump body with a cream breast.
+  // Plump body with a cream breast, on a soft dark rim so the bird
+  // pops off any background even shrunk to thumbnail size.
   const squash = airborne || sliding ? 1 : 1 + Math.sin(phase * 2) * 0.045;
   ctx.save();
   ctx.translate(46, -58);
   ctx.scale(1, squash);
+  ellipse(ctx, 0, 3, 52, 38, 'rgba(43,28,18,0.38)');
   ellipse(ctx, 0, 0, 47, 34, body);
   ellipse(ctx, 16, 4, 30, 24, cream);
   // Wing, flapping when airborne.
@@ -329,7 +331,15 @@ export function drawObstacle(ctx, ob, groundY) {
       break;
     }
     case 'oven': {
-      // The oven: a black iron range with an open, glowing fire door.
+      // The oven: a black iron range with an open, glowing fire door,
+      // a chimney pipe, and a pool of firelight on the floor.
+      const glow = ctx.createRadialGradient(x + 49, g - 2, 6, x + 49, g - 2, 96);
+      glow.addColorStop(0, 'rgba(255,170,60,0.5)');
+      glow.addColorStop(1, 'rgba(255,170,60,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 50, g - 30, 200, 34);
+      rect(ctx, x + 66, g - 152, 16, 36, '#454049');
+      rect(ctx, x + 60, g - 158, 28, 8, '#2e2a30');
       rect(ctx, x, g - 118, ob.w, 118, '#2e2a30');
       rect(ctx, x, g - 118, ob.w, 14, '#454049');
       circle(ctx, x + 24, g - 128 + 14, 9, '#17141a');
@@ -420,46 +430,66 @@ export function drawObstacle(ctx, ob, groundY) {
     }
     case 'hangingknife': {
       // A carving knife dangling over the counter; it drops as you near.
+      // A pulsing red target on the floor says exactly where it lands.
       const drop = ob.falling || 0;
+      const pulse = 0.55 + Math.sin(ob.x * 0.35) * 0.3;
+      ctx.fillStyle = ob.triggered ? 'rgba(217,59,43,0.55)' : `rgba(217,59,43,${pulse * 0.5})`;
+      ctx.beginPath();
+      ctx.ellipse(x + 17, g - 4, 30, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.strokeStyle = '#3a3f46';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(x + 17, g - 300);
       ctx.lineTo(x + 17, g - 168 + drop);
       ctx.stroke();
+      if (drop > 6) {
+        // Speed streaks while it falls: the drop must read at a glance.
+        ctx.strokeStyle = 'rgba(255,250,240,0.75)';
+        ctx.lineWidth = 3;
+        for (const dx of [-8, 14, 30]) {
+          ctx.beginPath();
+          ctx.moveTo(x + dx, g - 196 + drop);
+          ctx.lineTo(x + dx, g - 168 + drop);
+          ctx.stroke();
+        }
+      }
       drawKnifeShape(ctx, x - 12, g - 160 + drop, Math.PI / 2 + 0.25);
-      if (!ob.triggered) text(ctx, '!', x + 17, g - 316, 22, P.amberLight);
+      if (!ob.triggered) {
+        circle(ctx, x + 17, g - 322, 15, P.red);
+        text(ctx, '!', x + 17, g - 321, 24, P.white);
+      }
       break;
     }
     case 'corn': {
       const bobY = Math.sin(ob.x * 0.05) * 4;
       ctx.save();
-      ctx.translate(x + 20, g - 56 + bobY);
+      ctx.translate(x + 20, g - 58 + bobY);
       ctx.rotate(0.5);
-      ellipse(ctx, 0, 0, 11, 24, '#f2c230');
+      ellipse(ctx, 0, 0, 14, 30, '#f2c230');
       ctx.strokeStyle = '#c99612';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       for (let i = -2; i <= 2; i++) {
         ctx.beginPath();
-        ctx.moveTo(i * 5, -20);
-        ctx.lineTo(i * 5, 20);
+        ctx.moveTo(i * 6, -25);
+        ctx.lineTo(i * 6, 25);
         ctx.stroke();
       }
       ctx.restore();
-      ellipse(ctx, x + 12, g - 34 + bobY, 8, 16, P.leaf);
+      ellipse(ctx, x + 10, g - 32 + bobY, 10, 20, P.leaf);
       break;
     }
     case 'pie': {
       const bobY = Math.sin(ob.x * 0.05) * 3;
-      ellipse(ctx, x + 24, g - 16 + bobY, 26, 9, '#c9cdd4');
-      ellipse(ctx, x + 24, g - 20 + bobY, 22, 10, '#d99a4e');
+      ellipse(ctx, x + 24, g - 16 + bobY, 31, 11, '#c9cdd4');
+      ellipse(ctx, x + 24, g - 21 + bobY, 27, 12, '#d99a4e');
       ctx.strokeStyle = '#b57a34';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(x + 10, g - 24 + bobY);
-      ctx.lineTo(x + 38, g - 18 + bobY);
-      ctx.moveTo(x + 12, g - 17 + bobY);
-      ctx.lineTo(x + 36, g - 25 + bobY);
+      ctx.moveTo(x + 8, g - 26 + bobY);
+      ctx.lineTo(x + 40, g - 18 + bobY);
+      ctx.moveTo(x + 10, g - 17 + bobY);
+      ctx.lineTo(x + 38, g - 27 + bobY);
       ctx.stroke();
       break;
     }

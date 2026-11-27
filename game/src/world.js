@@ -60,6 +60,8 @@ export function createWorld(rng) {
     events: [],
     nextSpawnM: 26,
     nextHideM: 130,
+    fxT: 0,
+    closePopupT: 0,
     shake: 0,
     flashRed: 0,
     closeCalls: 0,
@@ -92,6 +94,39 @@ export function createWorld(rng) {
 
   function farmerX() {
     return TURKEY_X - s.farmer.gap;
+  }
+
+  /** Running dust at both pairs of feet, and steam off the oven in the
+   *  kitchen: the chase should look fast and the kitchen should breathe. */
+  function fxStep(dt) {
+    s.fxT -= dt;
+    if (s.closePopupT > 0) s.closePopupT -= dt;
+    if (s.fxT > 0 || s.turkey.hidden) return;
+    s.fxT = 0.13;
+    s.particles.push({
+      x: farmerX() + 4, y: FIELD.groundY - 4,
+      vx: rng.range(-95, -45), vy: rng.range(-64, -18),
+      t: 0, life: rng.range(0.35, 0.6), color: '#d8c49a',
+      size: rng.range(6, 11), spin: 0, kind: 'dust', grav: 40,
+    });
+    s.particles.push({
+      x: TURKEY_X + 8, y: FIELD.groundY - 3,
+      vx: rng.range(-80, -40), vy: rng.range(-46, -12),
+      t: 0, life: rng.range(0.3, 0.5), color: '#e5d3a8',
+      size: rng.range(4, 8), spin: 0, kind: 'dust', grav: 40,
+    });
+    if (s.stage === 2) {
+      for (const ob of s.obstacles) {
+        if (ob.kind === 'oven' && ob.x > -80 && ob.x < FIELD.width) {
+          s.particles.push({
+            x: ob.x + rng.range(30, 68), y: FIELD.groundY - 124,
+            vx: rng.range(-8, 8), vy: rng.range(-88, -58),
+            t: 0, life: rng.range(0.7, 1.1), color: '#efe9da',
+            size: rng.range(7, 12), spin: 0, kind: 'steam', grav: -50,
+          });
+        }
+      }
+    }
   }
 
   function startRun() {
@@ -159,6 +194,7 @@ export function createWorld(rng) {
     if (kind === 'knife') {
       s.lives -= 1;
       s.farmer.gap = Math.max(60, s.farmer.gap - FARMER.knifeHitLoss);
+      s.flashRed = 0.32;
       popup('NICKED!', TURKEY_X + 30, 330, '#d93b2b', 34);
       s.events.push('squawk', 'knife');
     } else if (kind === 'oven') {
@@ -169,6 +205,7 @@ export function createWorld(rng) {
       s.events.push('squawk', 'oven');
     } else {
       s.farmer.gap = Math.max(48, s.farmer.gap - FARMER.tripLoss);
+      s.flashRed = Math.max(s.flashRed, 0.18);
       popup('TRIPPED!', TURKEY_X + 30, 330, '#c1502e', 32);
       s.events.push('thud');
     }
@@ -304,7 +341,7 @@ export function createWorld(rng) {
       p.t += dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 260 * dt;
+      p.vy += (p.grav ?? 260) * dt;
     }
     s.particles = s.particles.filter((p) => p.t < p.life);
     for (const p of s.popups) {
@@ -317,6 +354,7 @@ export function createWorld(rng) {
     if (s.mode !== 'play') return;
 
     const stage = STAGES[s.stage];
+    fxStep(dt);
     if (t.invulnerable > 0) t.invulnerable -= dt;
     if (t.hurtFlash > 0) t.hurtFlash -= dt;
     if (s.stageBannerT > 0) s.stageBannerT -= dt;
@@ -409,6 +447,13 @@ export function createWorld(rng) {
           if (ob.beat === 'jump' || ob.beat === 'slide' || ob.beat === 'dodge') {
             s.score += SCORE.passObstacle;
             s.farmer.gap = Math.min(FARMER.maxGap, s.farmer.gap + FARMER.passGain);
+            // Clearing an obstacle with the knife right behind you is
+            // the game's heartbeat: name it, so the player feels it.
+            if (s.farmer.gap < 175 && s.closePopupT <= 0) {
+              s.closePopupT = 2.6;
+              popup('TOO CLOSE!', TURKEY_X + 70, 268, '#ff9a86', 30);
+              s.events.push('sting');
+            }
           }
         }
         continue;
@@ -483,7 +528,10 @@ export function createWorld(rng) {
 
     // --- the farmer -----------------------------------------------------
     stepFarmer(dt, stage);
-    if (s.farmer.gap <= FARMER.catchGap && !t.hidden) {
+    // A lunge never catches mid-dash: it resolves as a hit or a miss in
+    // stepFarmer, and only the steady chase can close the final gap.
+    const lunging = s.farmer.state === 'lunge' || s.farmer.state === 'windup';
+    if (s.farmer.gap <= FARMER.catchGap && !t.hidden && !lunging) {
       s.farmer.gap = FARMER.catchGap;
       endRun(false);
     } else if (s.lives <= 0) {
